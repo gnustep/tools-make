@@ -162,13 +162,15 @@ $(GSWAPP_INFO_PLIST_FILE): $(GNUSTEP_PLIST_DEPEND)
 	    echo "  HasGSWComponents = \"$(HAS_GSWCOMPONENTS)\";"; \
 	  fi; \
 	  echo "  NSMainNibFile = \"$(MAIN_MODEL_FILE)\";"; \
-	  if [ -r "$(GNUSTEP_PLIST_DEPEND)" ]; then \
-	    cat $(GNUSTEP_PLIST_DEPEND); \
-	  fi; \
-	  if [ "$(GSWAPP_INFO_PLIST)" != "" ]; then \
-	    cat $(GSWAPP_INFO_PLIST); \
-	  fi; \
 	  echo "}") >$@$(END_ECHO)
+	$(ECHO_NOTHING)if [ -r "$(GNUSTEP_PLIST_DEPEND)" ]; then \
+	  plutil -lint "$(GNUSTEP_PLIST_DEPEND)"; \
+	  plmerge $@ "$(GNUSTEP_PLIST_DEPEND)"; \
+	fi$(END_ECHO)
+	$(ECHO_NOTHING)if [ "$(GSWAPP_INFO_PLIST)" != "" ] && [ -r "$(GSWAPP_INFO_PLIST)" ]; then \
+	  plutil -lint "$(GSWAPP_INFO_PLIST)"; \
+	  plmerge $@ "$(GSWAPP_INFO_PLIST)"; \
+	fi$(END_ECHO)
 
 internal-gswapp-copy_into_dir:: shared-instance-bundle-copy_into_dir
 
