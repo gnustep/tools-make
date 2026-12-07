@@ -8,6 +8,7 @@
 int
 main()
 {
+  ENTER_POOL
   START_SET("example set")
 
   /* First set a flag to say that we are not expecting tests to
@@ -30,5 +31,9 @@ main()
    */
   pass(NO == testHopeful, "the flag state is restored outside the set");
 
+  /* NB. because the test above is not inside a set, we mneed to manage
+   * a separate autorelease pool or leak memory.
+   */
+  LEAVE_POOL
   return 0;
 }

@@ -768,6 +768,7 @@ do
         then
           # Single readable file ... quicker to compile directly.
           TEMPLATE=
+          GSSEQUENTIAL=yes
         elif test x"$GSSEQUENTIAL" = xyes
         then
           # We don't want to build in parallel, so a makefile won't speed us up
@@ -777,6 +778,7 @@ do
           TEMPLATE=$GSTESTTOP/GNUmakefile.in
         fi
 
+	# Clean up from last build
         if test x"$TEMPLATE" = x
         then
           rm -rf core core.* *.core obj GNUmakefile gdb.cmds
@@ -812,31 +814,32 @@ ${tmp}_OBJC_FILES=$TESTFILE"
           done
           sed -e "s/@TESTNAMES@/$TESTNAMES/;s^@TESTOPTS@^$GSTESTOPTS^;s/@TESTRULES@/$TESTRULES/" < "$TEMPLATE" > GNUmakefile
           $MAKE_CMD clean >/dev/null 2>&1
+	fi
 
-          if test x"$GSSEQUENTIAL" = xyes
-          then
-            build_state=1
-          else
-            # Try building all the test files in the directory in parallel.
-            # If that fails, try building them individually.
-            echo "" >>$GSTESTLOG
-            echo "Building in $dir" >>$GSTESTLOG
-            if test -r ./make-check.env
-            then
-              ( . ./make-check.env; . ./TestInfo > /dev/null 2>&1; $MAKE_CMD -j 4 $GSMAKEOPTIONS) >>$GSTESTLOG 2>&1
-            else
-              ( . ./TestInfo > /dev/null 2>&1; $MAKE_CMD -j 4 $GSMAKEOPTIONS) >>$GSTESTLOG 2>&1
-            fi
-            build_state=$?
-          fi
-          if test $build_state != 0
-          then
-            for TESTFILE in $TESTS
-            do
-              build_test "$TESTFILE"
-            done
-          fi
-        fi
+	# Now build the tests
+	if test x"$GSSEQUENTIAL" = xyes
+	then
+	  build_state=1
+	else
+	  # Try building all the test files in the directory in parallel.
+	  # If that fails, try building them individually.
+	  echo "" >>$GSTESTLOG
+	  echo "Building in $dir" >>$GSTESTLOG
+	  if test -r ./make-check.env
+	  then
+	    ( . ./make-check.env; . ./TestInfo > /dev/null 2>&1; $MAKE_CMD -j 4 $GSMAKEOPTIONS) >>$GSTESTLOG 2>&1
+	  else
+	    ( . ./TestInfo > /dev/null 2>&1; $MAKE_CMD -j 4 $GSMAKEOPTIONS) >>$GSTESTLOG 2>&1
+	  fi
+	  build_state=$?
+	fi
+	if test $build_state != 0
+	then
+	  for TESTFILE in $TESTS
+	  do
+	    build_test "$TESTFILE"
+	  done
+	fi
 
         # Build up a list of the names of all the tests available.
         declare -A TESTMAP
@@ -874,7 +877,7 @@ ${tmp}_OBJC_FILES=$TESTFILE"
 
         # NB. we check the map to see that a file exists for each test name
         # because the names we have been given may not exist in the set of
-        # tests being run (ie specified at the cvommand line).
+        # tests being run (ie specified at the command line).
 
         # Now we process sequence test file in turn.
         i=0
