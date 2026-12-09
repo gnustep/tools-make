@@ -175,6 +175,13 @@ then
     LSAN_OPTIONS=exitcode=23,suppressions=$GNUSTEP_MAKEFILES/lsan-suppressions
     export LSAN_OPTIONS
   fi
+  if test x"$ASAN_OPTIONS" = x
+  then
+    # fast_unwind_on_malloc=0 turns off a performance optimisation in favour
+    # of more reliable stack traces.
+    ASAN_OPTIONS=fast_unwind_on_malloc=0:exitcode=24
+    export ASAN_OPTIONS
+  fi
 else
   GNUSTEP_WITH_ASAN=0
 fi
@@ -291,10 +298,10 @@ else
   NONAME=no
 fi
 
-TEMP=`echo *`
+# Check for all possible test directories in the current directory.
 TESTS=
 TESTDIRS=
-for file in $TEMP
+for file in `echo *`
 do
   if test -d $file -a $file != CVS -a $file != obj
   then
@@ -525,7 +532,13 @@ run_test ()
       echo "Completed file:  $TESTFILE" >&2
     elif test $result -eq 23; then
       # https://github.com/google/sanitizers/wiki/AddressSanitizerLeakSanitizer
-      echo "Failed file:  $TESTFILE leaked memory!" >&2
+      echo "Failed file:  $TESTFILE leaked memory detected by LSAN!" >&2
+      if test "$GSTESTMODE" = "failfast"; then
+	return 1
+      fi
+    elif test $result -eq 24; then
+      # https://github.com/google/sanitizers/wiki/AddressSanitizerLeakSanitizer
+      echo "Failed file:  $TESTFILE memory error detected by ASAN!" >&2
       if test "$GSTESTMODE" = "failfast"; then
 	return 1
       fi

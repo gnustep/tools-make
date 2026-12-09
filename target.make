@@ -508,7 +508,7 @@ endif
 
 ####################################################
 #
-# Linux ELF with GNU or GNU/HURD
+# GNU-compatible ELF (GNU/Linux, GNU/Hurd, and Haiku)
 #
 # The following ifeq matches both 'linux-gnu' (which is GNU/Linux ELF)
 # and 'gnu0.3' (I've been told GNUSTEP_TARGET_OS is 'gnu0.3' on
@@ -525,7 +525,7 @@ IS_LINUX = yes
 endif
 
 # Haiku also uses ELF shared libraries and GNU-compatible linker flags.
-ifneq ($(filter yes,$(IS_LINUX))$(filter haiku%,$(GNUSTEP_TARGET_OS)),)
+ifneq ($(filter yes haiku%,$(IS_LINUX) $(GNUSTEP_TARGET_OS)),)
 HAVE_SHARED_LIBS        = yes
 SHARED_LIB_LINK_CMD     = \
         $(LD) $(SHARED_LD_PREFLAGS) -shared -Wl,-soname,$(LIB_LINK_SONAME_FILE) \
@@ -567,7 +567,7 @@ FINAL_LDFLAGS      = -rdynamic
 STATIC_LDFLAGS += -static
 endif
 #
-# end Linux ELF
+# end GNU-compatible ELF
 #
 ####################################################
 
@@ -1231,7 +1231,7 @@ endif
 ifeq ($(findstring android, $(GNUSTEP_TARGET_OS)), android)
 HAVE_SHARED_LIBS        = yes
 SHARED_LIB_LINK_CMD     = \
-        $(LD) $(SHARED_LD_PREFLAGS) -shared -Wl,-soname,$(LIBRARY_FILE) \
+        $(LD) $(SHARED_LD_PREFLAGS) -shared -Wl,-soname,$(LIB_LINK_FILE) \
            $(ALL_LDFLAGS) -o $(LIB_LINK_OBJ_DIR)/$(LIB_LINK_VERSION_FILE) $^ \
 	   $(INTERNAL_LIBRARIES_DEPEND_UPON) \
 	   $(SHARED_LD_POSTFLAGS) \
