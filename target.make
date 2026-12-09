@@ -524,7 +524,8 @@ ifeq ($(findstring linux-musl, $(GNUSTEP_TARGET_OS)), linux-musl)
 IS_LINUX = yes
 endif
 
-ifeq ($(IS_LINUX), yes)
+# Haiku also uses ELF shared libraries and GNU-compatible linker flags.
+ifneq ($(filter yes,$(IS_LINUX))$(filter haiku%,$(GNUSTEP_TARGET_OS)),)
 HAVE_SHARED_LIBS        = yes
 SHARED_LIB_LINK_CMD     = \
         $(LD) $(SHARED_LD_PREFLAGS) -shared -Wl,-soname,$(LIB_LINK_SONAME_FILE) \
