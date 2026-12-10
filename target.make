@@ -508,7 +508,7 @@ endif
 
 ####################################################
 #
-# Linux ELF with GNU or GNU/HURD
+# GNU-compatible ELF (GNU/Linux, GNU/Hurd, and Haiku)
 #
 # The following ifeq matches both 'linux-gnu' (which is GNU/Linux ELF)
 # and 'gnu0.3' (I've been told GNUSTEP_TARGET_OS is 'gnu0.3' on
@@ -524,7 +524,8 @@ ifeq ($(findstring linux-musl, $(GNUSTEP_TARGET_OS)), linux-musl)
 IS_LINUX = yes
 endif
 
-ifeq ($(IS_LINUX), yes)
+# Haiku also uses ELF shared libraries and GNU-compatible linker flags.
+ifneq ($(filter yes haiku%,$(IS_LINUX) $(GNUSTEP_TARGET_OS)),)
 HAVE_SHARED_LIBS        = yes
 SHARED_LIB_LINK_CMD     = \
         $(LD) $(SHARED_LD_PREFLAGS) -shared -Wl,-soname,$(LIB_LINK_SONAME_FILE) \
@@ -566,7 +567,7 @@ FINAL_LDFLAGS      = -rdynamic
 STATIC_LDFLAGS += -static
 endif
 #
-# end Linux ELF
+# end GNU-compatible ELF
 #
 ####################################################
 
