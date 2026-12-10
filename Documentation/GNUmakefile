@@ -68,8 +68,8 @@ install:
 	../../configure --prefix="$(CURRENT_DIR)/tmp-installation" \
 			--with-layout=gnustep \
 	                --with-config-file="$(CURRENT_DIR)/tmp-installation/GNUstep.conf"; \
-	make; \
-	make install)
+	$(MAKE); \
+	$(MAKE) install)
 
 distclean:
 	-(if [ -f ./tmp-installation/System/Library/Makefiles/common.make ]; then \
