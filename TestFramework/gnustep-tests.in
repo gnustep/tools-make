@@ -358,7 +358,9 @@ extract()
 # Get the name of a test from its file name
 getname()
 {
-  TESTNAME=`echo $1 | sed -e"s/^\(test^.]*\)$/\1.obj./;s/\.[^.]*//g"`
+  # Equivalent to the former sed expression (strip everything from the
+  # first dot), but without starting any processes.
+  TESTNAME=${1%%.*}
 }
 
 # Function for platforms where grep can't search for multiple patterns.
@@ -389,7 +391,7 @@ build_test ()
   # Remove the extension, if there is one. If there is no extension, add
   # .obj .
   local TESTFILE=$1
-  local TESTNAME=`echo $TESTFILE | sed -e"s/^\(test^.]*\)$/\1.obj./;s/\.[^.]*//g"`
+  local TESTNAME=${TESTFILE%%.*}
   local BUILD_STATUS
   local BUILD_CMD
   local tmp
@@ -457,24 +459,25 @@ build_test ()
 # The result of the function is the exit status of the test case.
 # To avoid dependency on the external command 'sleep' we use coproc with
 # 'read -t' and 'wait' to implement a sleep for $timeout seconds.
+# NB. This must be called from within a subshell (as run_test does), since
+# it changes the SIGTERM trap and sets variables; that lets us avoid
+# starting a further subshell of our own for every test.
 with_timeout()
 { 
   timeout="$1"; cmd="$2";
 
-  ( 
-    eval "$cmd" &
-    child=$!
-    trap -- "" SIGTERM 
-    (       
-      coproc read -t $timeout && wait "$!" || true
-      kill $child 2> /dev/null 
-    ) &     
-    waiter=$!
-    wait $child
-    result=$?
-    { kill -9 $waiter && wait $waiter; } 2>/dev/null
-    (exit $result)
-  )
+  eval "$cmd" &
+  child=$!
+  trap -- "" SIGTERM
+  (
+    coproc read -t $timeout && wait "$!" || true
+    kill $child 2> /dev/null
+  ) &
+  waiter=$!
+  wait $child
+  result=$?
+  { kill -9 $waiter && wait $waiter; } 2>/dev/null
+  return $result
 }
 
 run_test ()
@@ -572,8 +575,8 @@ run_test_log ()
   local TESTLOG=$3
   local TESTVRB=$4
 
-  # Create temporary files
-  touch $TESTVRB
+  # Create (or truncate) temporary files
+  : > $TESTVRB
   echo Testing $TESTFILE... > $TESTLOG
 
   if test x"$GSVERBOSE" = xyes
@@ -599,21 +602,55 @@ proc_test_log ()
   local TESTLOG=$3
   local TESTVRB=$4
 
-  # Extract the summary information and add it to the summary file.
-  extract $TESTLOG "^Passed test:" "^Failed test:" "^Failed build:" "^Completed file:" "^Failed file:" "^Dashed hope:" "^Failed set:" "^Skipped set:" > $GSTESTSUM.tmp
-  cat $GSTESTSUM.tmp >> $GSTESTSUM
+  # Read the test log once and sort its lines into buckets in bash, rather
+  # than running grep/cat/rm several times per test (starting processes is
+  # expensive, especially on Windows/MSYS2).  The buckets are emitted in the
+  # same order as the former per-pattern grep calls produced them.
+  local -a lines pass ftest fbuild compl ffile dash fset skip summary problems
+  local line
+  mapfile -t lines < $TESTLOG
+  for line in "${lines[@]}"
+  do
+    case $line in
+      "Passed test:"*)    pass+=("$line") ;;
+      "Failed test:"*)    ftest+=("$line") ;;
+      "Failed build:"*)   fbuild+=("$line") ;;
+      "Completed file:"*) compl+=("$line") ;;
+      "Failed file:"*)    ffile+=("$line") ;;
+      "Dashed hope:"*)    dash+=("$line") ;;
+      "Failed set:"*)     fset+=("$line") ;;
+      "Skipped set:"*)    skip+=("$line") ;;
+    esac
+  done
+  summary=("${pass[@]}" "${ftest[@]}" "${fbuild[@]}" "${compl[@]}" "${ffile[@]}" "${dash[@]}" "${fset[@]}" "${skip[@]}")
+  problems=("${fbuild[@]}" "${ffile[@]}" "${fset[@]}" "${ftest[@]}" "${skip[@]}")
 
-  cat $TESTLOG >> $GSTESTLOG
-  rm -f $TESTLOG
-  cat $TESTVRB
-  rm -f $TESTVRB
+  # Extract the summary information and add it to the summary file.
+  if test ${#summary[@]} -gt 0
+  then
+    printf '%s\n' "${summary[@]}" > $GSTESTSUM.tmp
+    printf '%s\n' "${summary[@]}" >> $GSTESTSUM
+  else
+    : > $GSTESTSUM.tmp
+  fi
+
+  if test ${#lines[@]} -gt 0
+  then
+    printf '%s\n' "${lines[@]}" >> $GSTESTLOG
+  fi
+  # The verbose log is only non-empty when running with --verbose.
+  # The temporary files are removed once per directory, not per test.
+  if test -s $TESTVRB
+  then
+    cat $TESTVRB
+  fi
 
   # If there were failures or skipped tests then report them...
-  if present $GSTESTSUM.tmp "^Failed build:" "^Failed file:" "^Failed set:" "^Failed test:" "^Skipped set:"
+  if test ${#problems[@]} -gt 0
   then
     echo
     echo $dir/$TESTFILE:
-    extract $GSTESTSUM.tmp "^Failed build:" "^Failed file:" "^Failed set:" "^Failed test:" "^Skipped set:"
+    printf '%s\n' "${problems[@]}"
     if test "$GSTESTMODE" = "failfast"
     then
       RUNEXIT=1
@@ -787,33 +824,23 @@ do
           TESTRULES=
           for TESTFILE in $TESTS
           do
-            tmp=`basename $TESTFILE .m`
-            if test x"$tmp" = x"$TESTFILE"
-            then
-              tmp=`basename $TESTFILE .mm`
-              if test x"$tmp" = x"$TESTFILE"
-              then
-                tmp=`basename $TESTFILE .c`
-                if test x"$tmp" = x"$TESTFILE"
-                then
-                  TESTRULES="$TESTRULES\\
-${tmp}_CC_FILES=$TESTFILE"
-                else
-                  TESTRULES="$TESTRULES\\
-${tmp}_C_FILES=$TESTFILE"
-                fi
-              else
-                TESTRULES="$TESTRULES\\
-${tmp}_OBJCC_FILES=$TESTFILE"
-              fi
-            else
-              TESTRULES="$TESTRULES\\
-${tmp}_OBJC_FILES=$TESTFILE"
-            fi
+            case $TESTFILE in
+              *.m)  tmp=${TESTFILE%.m};  kind=OBJC ;;
+              *.mm) tmp=${TESTFILE%.mm}; kind=OBJCC ;;
+              *.c)  tmp=${TESTFILE%.c};  kind=C ;;
+              *)    tmp=$TESTFILE;       kind=CC ;;
+            esac
+            TESTRULES="$TESTRULES\\
+${tmp}_${kind}_FILES=$TESTFILE"
             TESTNAMES="$TESTNAMES $tmp"
           done
           sed -e "s/@TESTNAMES@/$TESTNAMES/;s^@TESTOPTS@^$GSTESTOPTS^;s/@TESTRULES@/$TESTRULES/" < "$TEMPLATE" > GNUmakefile
-          $MAKE_CMD clean >/dev/null 2>&1
+          # Starting gnustep-make is costly, so skip the clean when nothing
+          # has been built in this directory yet.
+          if test -d obj
+          then
+            $MAKE_CMD clean >/dev/null 2>&1
+          fi
 	fi
 
 	# Now build the tests
@@ -872,8 +899,8 @@ ${tmp}_OBJC_FILES=$TESTFILE"
 
         # Any occurrence of an asterisk in PARALLEL or SEQUENCE is replaced
         # by the names of all the tests separated by white space.
-        GSPAR=`echo "$GSPAR" | sed -e "s/\*/ $ALLTESTS /g"`
-        GSSEQ=`echo "$GSSEQ" | sed -e "s/\*/ $ALLTESTS /g"`
+        GSPAR=${GSPAR//\*/" $ALLTESTS "}
+        GSSEQ=${GSSEQ//\*/" $ALLTESTS "}
 
         # NB. we check the map to see that a file exists for each test name
         # because the names we have been given may not exist in the set of
@@ -930,6 +957,7 @@ ${tmp}_OBJC_FILES=$TESTFILE"
             ((i+=1))
           fi
         done
+        rm -f test_*.out test_*.err
 
       else
         echo "Start.sh failed in '$TESTDIR' ... tests abandoned."
